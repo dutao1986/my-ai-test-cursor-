@@ -1,6 +1,6 @@
-# my-ai-test-cursor
+# my-ai-test-cursor-
 
-长者康养 / 慢病智能体相关数据与 SQL 维度库。
+cursor 项目 — 长者康养 / 慢病智能体相关数据与 SQL 维度库。
 
 ## 目录结构
 
@@ -34,7 +34,7 @@
 ## 使用说明
 
 1. 在 Doris 中执行对应 `.sql` 文件的 `CREATE TABLE` 与 `INSERT` 语句。
-2. 可使用 [sql-file-importer](https://github.com/) 技能脚本批量导入（每批 100 行，带限速）。
+2. 可使用 sql-file-importer 技能脚本批量导入（每批 100 行，带限速）。
 
 ## 数据来源
 
