@@ -1,0 +1,1002 @@
+CREATE TABLE `global_model_ec_dim.dwd_ec_arc_elder_base_info_dim` (
+  -- 【修复】elder_id 提前至第2列，与 UNIQUE KEY(tenant_id, elder_id) 前缀对齐
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '数仓统一长者ID，例：EL_202400001234',
+  `org_id` BIGINT COMMENT '组织ID，例：5012',
+  `senior_org_id` BIGINT NOT NULL COMMENT '组织长者ID，例：8000123',
+  `senior_id` BIGINT NOT NULL COMMENT '租户长者ID，例：9001234',
+  `senior_code` VARCHAR(100) COMMENT '系统长者档案号，例：SZ202400123',
+  `archives_code` VARCHAR(100) COMMENT '客户档案编号，例：KF2024005678',
+  `senior_name` VARCHAR(20) COMMENT '长者姓名，例：张明德',
+  `id_card_type` TINYINT COMMENT '证件类型：1身份证 2护照 3港澳台通行证，例：1',
+  `id_card_no` VARCHAR(30) COMMENT '证件号，例：440301198503151234',
+  `phone` VARCHAR(20) COMMENT '长者本人手机号，例：13812345678',
+  `nationality` VARCHAR(50) COMMENT '国籍，例：中国',
+  `native_place` VARCHAR(100) COMMENT '籍贯，例：广东省深圳市',
+  `social_security_no` VARCHAR(30) COMMENT '社保卡号，例：S1234567890',
+  `medical_insurance_type` TINYINT COMMENT '医保类型：1职工医保 2居民医保 3自费，例：1',
+  `primary_designated_hospital` VARCHAR(200) COMMENT '主要社保定点医院，例：深圳市人民医院',
+  `senior_identity_type` TINYINT COMMENT '长者身份类型：1特困 2低保 3普通 4优抚对象，例：3',
+  `date_of_birth` DATE COMMENT '出生年月日，例：1985-03-15',
+  `age` INT COMMENT '当前年龄（周岁），例：39',
+  `age_group` VARCHAR(20) COMMENT '年龄段：60-69/70-79/80-89/90+，例：60-69',
+  `birth_calendar_type` TINYINT COMMENT '生日历法：1公历 2农历，例：1',
+  `sex` TINYINT COMMENT '性别：1男 2女，例：1',
+  `nation` VARCHAR(50) COMMENT '民族，例：汉族',
+  `religion_type` TINYINT COMMENT '宗教信仰：1佛教 2基督教 3伊斯兰教 4天主教 5道教 6其他 7无宗教信仰，例：7',
+  `education_degree` VARCHAR(50) COMMENT '文化程度，例：本科',
+  `marital_status` VARCHAR(50) COMMENT '婚姻状况，例：已婚',
+  `blood_type` VARCHAR(10) COMMENT '血型：A/B/AB/O，例：A',
+  `rh_negative` VARCHAR(10) COMMENT 'RH阴性-熊猫血：阴性/阳性/不明确，例：阳性',
+  `occupation` VARCHAR(100) COMMENT '既往职业，例：退休教师',
+  `portrait_url` VARCHAR(255) COMMENT '头像URL，例：https://cdn.example.com/avatar/123.jpg',
+  `face_feature` VARCHAR(255) COMMENT '人像特征值，例：a1b2c3d4e5f6',
+  `create_org` BIGINT COMMENT '长者创建机构ID，例：601',
+  `build_date` DATE COMMENT '建档日期，例：2024-01-10',
+  `build_user_name` VARCHAR(100) COMMENT '建档人姓名，例：李护士',
+  `build_user` BIGINT COMMENT '建档人ID，例：2001',
+  `emergency_name` VARCHAR(50) COMMENT '紧急联系人姓名，例：李秀英',
+  `emergency_tel` VARCHAR(20) COMMENT '紧急联系人电话，例：13900123456',
+  `is_deceased` TINYINT COMMENT '是否已故：0否 1是，例：0',
+  `death_date` DATE COMMENT '死亡日期，例：2025-03-20',
+  `create_time` DATETIME NOT NULL COMMENT '创建时间，例：2024-01-10 09:23:45',
+  `create_user` BIGINT NOT NULL COMMENT '创建人ID，例：1001',
+  `create_user_name` VARCHAR(50) COMMENT '创建人名称，例：系统管理员',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：业务系统导入',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2024-01-10 10:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`)
+COMMENT 'DWD层-长者基础信息主表(静态核心，Unique Key)'
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+---居住与入住（高频变）; 健康与能力标签（中频变）;档案管理（变更信息）
+CREATE TABLE `global_model_ec_dwd.dwd_ec_svc_elder_base_info_dynamic` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '数仓统一长者ID，例：EL_202400001234',
+  -- 【修复】分区键字段名由 record_time 统一为 record_date，与 DUPLICATE KEY 及 PARTITION BY 对齐
+  `record_date` DATETIME NOT NULL COMMENT '记录快照时间（分区键），例：2025-05-01 00:00:00',
+  `senior_org_id` BIGINT COMMENT '组织长者ID，例：8000123',
+  `senior_id` BIGINT COMMENT '租户长者ID，例：9001234',
+  `living_state` TINYINT COMMENT '在住状态：0未入住 1在住 2临时外出 3退住，例：1',
+  `reside_type` TINYINT COMMENT '入住类型：1长住 2短住 3试住 4旅居，例：1',
+  `living_time` DATETIME COMMENT '入住时间，例：2024-02-01 14:30:00',
+  `biz_type` TINYINT COMMENT '业务类型：1机构 2居家 3旅居，例：1',
+  `monthly_income` DECIMAL(10,2) COMMENT '月收入（元），例：3500.00',
+  `home_zone_id` BIGINT COMMENT '小区ID，例：101',
+  `home_zone_name` VARCHAR(100) COMMENT '小区名称，例：南山花园',
+  `building_id` BIGINT COMMENT '楼栋ID，例：201',
+  `building_name` VARCHAR(100) COMMENT '楼栋名称，例：A栋',
+  `floor_id` BIGINT COMMENT '楼层ID，例：301',
+  `floor_name` VARCHAR(100) COMMENT '楼层名称，例：3楼',
+  `room_id` BIGINT COMMENT '房间ID，例：401',
+  `room_name` VARCHAR(100) COMMENT '房间名称，例：305室',
+  `bed_id` BIGINT COMMENT '床位ID，例：501',
+  `bed_name` VARCHAR(100) COMMENT '床位名称，例：A-03床',
+  `bed_binding_status` TINYINT COMMENT '床位绑定状态：0未绑定 1已绑定，例：1',
+  `living_address` VARCHAR(200) COMMENT '居住地址，例：深圳市南山区XX路1号2栋305',
+  `contract_id` BIGINT COMMENT '合同模板表ID，例：10001',
+  `contract_name` VARCHAR(100) COMMENT '合同模板名称，例：机构养老服务合同',
+  `service_level_id` BIGINT COMMENT '服务等级ID，例：10',
+  `service_level_name` VARCHAR(50) COMMENT '服务等级名称，例：一级护理',
+  `assess_id` BIGINT COMMENT '评估ID，例：5001',
+  `assess_name` VARCHAR(100) COMMENT '评估名字，例：2025年上半年能力评估',
+  `service_type` TINYINT COMMENT '服务类型：1生活照料 2医疗护理，例：1',
+  `service_status` TINYINT COMMENT '服务状态：1正常 2暂停 3终止，例：1',
+  `living_service_type` VARCHAR(250) COMMENT '居家服务类型，例：助餐,助浴,助洁',
+  `service_org_id` BIGINT COMMENT '服务机构ID，例：2001',
+  `center_id` BIGINT COMMENT '中心ID，例：3001',
+  `out_reason` VARCHAR(200) COMMENT '退住原因，例：家属接回自行照护',
+  `out_goto` VARCHAR(200) COMMENT '退住去向，例：子女家中',
+  `out_date` DATETIME COMMENT '退住日期，例：2025-06-01 10:00:00',
+  `senior_label` VARCHAR(255) COMMENT '长者标签，多个用逗号分隔，例：高血压,糖尿病,独居',
+  -- 【修复】TEXT 类型在 Doris 分区表中兼容性差，改为 VARCHAR
+  `disease_type` VARCHAR(500) COMMENT '慢病类型，多个用逗号分隔，例：高血压,2型糖尿病',
+  `is_disease` TINYINT COMMENT '是否有慢性病：0无 1有，例：1',
+  -- 【修复】MMSE 为整数分值(0-30)，改为 INT
+  `mmse` INT COMMENT 'MMSE认知评估分数（0-30，分值越低认知越差），例：23',
+  `capacity_id` BIGINT COMMENT '能力等级ID，例：5',
+  `capacity_code` VARCHAR(50) COMMENT '能力等级code，例：CARE_02',
+  `capacity_name` VARCHAR(100) COMMENT '能力等级名称，例：半失能',
+  `guardian_name` VARCHAR(50) COMMENT '监护人姓名，例：张伟',
+  `guardian_tel` VARCHAR(20) COMMENT '监护人电话，例：13812345678',
+  `guardian_rela` VARCHAR(20) COMMENT '与监护人关系，例：父子',
+  `guardian_rela_id` INT COMMENT '监护人与老人关系ID，例：101',
+  `emergency_name` VARCHAR(50) COMMENT '紧急联系人姓名，例：李秀英',
+  `emergency_tel` VARCHAR(20) COMMENT '紧急联系人电话，例：13900123456',
+  `emergency_rela_id` INT COMMENT '紧急联系人关系ID，例：102',
+  `emergency_rela` VARCHAR(20) COMMENT '紧急联系人关系，例：配偶',
+  `primary_caregiver` VARCHAR(100) COMMENT '主要照护者，例：刘护士',
+  `caregiver_phone` VARCHAR(20) COMMENT '照护者电话，例：13512345678',
+  -- 【修复】财务状态取值为0/1/2，BIGINT 过大，改为 TINYINT
+  `clearing_status` TINYINT COMMENT '财务状态：0未结清 1已结清 2部分结清，例：1',
+  -- 【修复】枚举值改为数字编码与 senior_identity_type 对齐，改为 TINYINT
+  `old_man_type` TINYINT COMMENT '老人类别：1特困 2低保 3普通，例：3',
+  -- 【修复】档案类型枚举值较小，BIGINT 过大，改为 TINYINT
+  `senior_type` TINYINT COMMENT '档案类型：1普通档案 2特殊档案，例：1',
+  `senior_status` TINYINT COMMENT '老人状态：0待入住 1入住中 2已退住，例：1',
+  `focus_level` TINYINT COMMENT '关注等级：1低 2中 3高，例：2',
+  `top_time` DATETIME COMMENT '置顶时间，例：2025-05-01 08:00:00',
+  `transfer_files_time` DATETIME COMMENT '转档日期，例：2025-06-15 16:30:00',
+  `remark` VARCHAR(500) COMMENT '备注，例：需定期复查血糖',
+  `delete_status` TINYINT NOT NULL DEFAULT '0' COMMENT '逻辑删除：0未删除 1已删除，例：0',
+  `update_time` DATETIME COMMENT '修改时间，例：2025-05-10 14:20:00',
+  `update_user` BIGINT COMMENT '修改人ID，例：2002',
+  `update_user_name` VARCHAR(50) COMMENT '修改人名称，例：张护士',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2024-01-10 10:00:00'
+) ENGINE=OLAP
+-- 【修复】DUPLICATE KEY 引用字段名与列定义保持一致（record_date）
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`)
+COMMENT 'DWD层-长者基础信息动态表(明细模型，全历史，按月分区)'
+-- 【修复】PARTITION BY RANGE 引用字段名与列定义保持一致（record_date）
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  -- 【修复】分区名笔误 p202712 → p202612（2026年12月）
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01'),
+  PARTITION p202701 VALUES LESS THAN ('2027-02-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+  -- 【修复】enable_persistent_index 仅适用于 UNIQUE KEY 模型，DUPLICATE KEY 不支持，已删除
+);
+
+
+----2. 业务子表 1：dwd_ec_svc_elder_diet_restriction（饮食偏好与禁忌）
+----设计要点：主键模型，存储饮食相关的偏好、禁忌、吞咽能力，支持中低频更新。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_model_elder_diet_restriction` (
+  -- 【核心关联与记录时间】
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者唯一ID，例：EL_202400001234',
+  -- 【修复】DATE 类型备注中去掉时间部分
+  `record_date` DATE NOT NULL COMMENT '记录日期（分区键），例：2025-01-10',
+  
+  -- 【记录追溯与来源】
+  `record_source` VARCHAR(50) COMMENT '记录来源：入院评估/营养筛查/家属反馈/定期随访，例：营养筛查',
+  `recorder_id` VARCHAR(50) COMMENT '记录人ID，例：NUTR_001',
+  -- 【修复】删除此处重复的 dw_create_time，统一放至表尾
+  
+  -- 【饮食偏好】（结构化，分号分隔）
+  `dietary_preference_tags` VARCHAR(200) COMMENT '饮食偏好标签，多个用分号分隔，例：清淡；偏甜；爱吃面食',
+  `favorite_foods` VARCHAR(500) COMMENT '喜爱食物，多个用分号分隔，例：清蒸鱼；西红柿炒鸡蛋；苹果',
+  `disliked_foods` VARCHAR(500) COMMENT '抗拒食物，多个用分号分隔，例：香菜；肥肉；苦瓜',
+  `meal_habit` VARCHAR(500) COMMENT '用餐习惯，例：用餐时间12:00，用餐速度慢，需协助，常有剩餐',
+  `meal_assistive_device` VARCHAR(100) COMMENT '进食辅助器具，例：勺子；防滑餐具',
+  
+  -- 【饮食禁忌】（拆分常用标志）
+  `is_disease_restriction` TINYINT COMMENT '是否有疾病禁忌：0无/1有，例：1',
+  `is_religious_restriction` TINYINT COMMENT '是否有宗教禁忌：0无/1有，例：0',
+  `is_allergy_restriction` TINYINT COMMENT '是否有过敏禁忌：0无/1有，例：1',
+  `dietary_restriction_tags` VARCHAR(200) COMMENT '禁忌标签，多个用分号分隔，例：高嘌呤食物；辛辣刺激',
+  `dietary_restriction_detail` JSON COMMENT '结构化禁忌详情，例：[{"type":"疾病禁忌","content":"高嘌呤食物","reason":"痛风"}]',
+  
+  -- 【食物过敏】（拆分常用标志）
+  `allergic_food_tags` VARCHAR(200) COMMENT '过敏食物标签，多个用分号分隔，例：花生；海鲜',
+  `allergic_food_detail` JSON COMMENT '结构化过敏详情，例：[{"allergen":"花生","reaction":"皮疹","severity":"重度"}]',
+  
+  -- 【咀嚼吞咽与口腔健康】
+  `chewing_swallowing_level` VARCHAR(50) COMMENT '咀嚼吞咽能力等级：正常/轻度障碍/中度障碍/重度障碍/无法自主吞咽，例：轻度障碍',
+  `food_consistency_requirement` VARCHAR(100) COMMENT '食物性状要求：普食/软食/半流质/流质/糊状，例：软食',
+  `oral_health_status` VARCHAR(500) COMMENT '口腔健康状况，例：缺牙3颗，佩戴局部义齿',
+  `eating_assistance_required` VARCHAR(200) COMMENT '进食协助要求：完全自主/部分协助/完全照护/防噎食照护，例：部分协助',
+  
+  -- 【营养目标与特殊饮食】
+  `special_diet_type` VARCHAR(100) COMMENT '特殊饮食类型：低盐/低脂/低糖/糖尿病饮食/肾病饮食/痛风饮食，例：低盐；糖尿病饮食',
+  `special_diet_reason` VARCHAR(500) COMMENT '特殊饮食原因，例：高血压；2型糖尿病',
+  `daily_water_intake_ml` INT COMMENT '每日目标饮水量（ml），例：1500',
+  `daily_protein_g` DECIMAL(10,2) COMMENT '每日目标蛋白质摄入量（g），例：60.00',
+  `daily_carb_g` DECIMAL(10,2) COMMENT '每日目标碳水摄入量（g），例：250.00',
+  `daily_fiber_g` DECIMAL(10,2) COMMENT '每日目标膳食纤维摄入量（g），例：25.00',
+  `daily_fat_g` DECIMAL(10,2) COMMENT '每日目标脂肪摄入量（g），例：40.00',
+  `daily_salt_g` DECIMAL(5,2) COMMENT '每日目标盐摄入量（g），例：5.00',
+  
+  -- 【其他备注】
+  `notes` VARCHAR(1000) COMMENT '其他饮食相关备注，例：老人怕烫，食物温度需控制',
+  
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2024-01-10 10:00:00'
+) ENGINE=OLAP
+-- 【修复】DUPLICATE KEY 引用字段名与列定义保持一致（record_date）
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`)
+COMMENT 'DWD层-长者饮食偏好与禁忌表（明细模型，全历史，按record_date分区）'
+-- 【修复】补充缺失的 PARTITION BY RANGE 分区定义
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+  -- 【修复】enable_persistent_index 仅适用于 UNIQUE KEY 模型，DUPLICATE KEY 不支持，已删除
+);
+
+
+----3. 业务子表 2：dwd_ec_model_elder_disease_health（疾病与健康信息）
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_model_elder_disease_health` (
+  -- 核心关联与记录时间
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者唯一ID，例：EL_202400001234',
+  -- 【修复】DATE 类型备注中去掉时间部分
+  `record_date` DATE NOT NULL COMMENT '记录产生日期（就诊/评估日期，分区键），例：2025-05-10',
+  
+  -- 记录追溯
+  `record_source` VARCHAR(50) COMMENT '记录来源：入院评估/定期随访/门诊/住院，例：门诊',
+  `recorder_id` VARCHAR(50) COMMENT '记录人ID，例：DR_001',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：HIS',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00',
+  
+  -- 慢病（常见标志独立，其他标签分号分隔）
+  `has_hypertension` TINYINT COMMENT '是否有高血压：0无/1有，例：1',
+  `has_diabetes` TINYINT COMMENT '是否有糖尿病：0无/1有，例：1',
+  `has_chd` TINYINT COMMENT '是否有冠心病：0无/1有，例：0',
+  `other_chronic_disease_tags` VARCHAR(200) COMMENT '其他慢病标签，分号分隔，例：痛风；慢阻肺',
+  `chronic_disease_detail` JSON COMMENT '慢病详情（确诊时间、控制情况），例：[{"disease":"高血压","diagnosed":"2015-03","control":"良好"}]',
+  `disease_course_desc` VARCHAR(1000) COMMENT '病程描述，例：高血压10年，糖尿病5年',
+  
+  -- 手术/外伤史
+  `has_surgery` TINYINT COMMENT '是否有手术史：0无/1有，例：1',
+  `surgery_history_desc` VARCHAR(1000) COMMENT '手术史描述，例：2020年胆囊切除术；2022年右膝置换',
+  `trauma_history_desc` VARCHAR(500) COMMENT '外伤史描述，例：2018年左桡骨骨折',
+  
+  -- 其他病史
+  `infectious_disease_history` VARCHAR(500) COMMENT '传染病史，例：乙肝（已治愈）',
+  `family_disease_history` VARCHAR(500) COMMENT '家族病史，例：父亲高血压，母亲糖尿病',
+  `blood_transfusion_history` VARCHAR(200) COMMENT '输血史，例：2010年输红细胞2单位',
+  `other_medical_history` VARCHAR(1000) COMMENT '其他既往病史，例：2019年曾患肺炎，已治愈',
+  
+  -- 过敏史
+  `has_drug_allergy` TINYINT COMMENT '是否有药物过敏：0无/1有，例：1',
+  `allergy_drug_tags` VARCHAR(200) COMMENT '药物过敏标签，分号分隔，例：青霉素；头孢曲松',
+  `allergy_drug_detail` JSON COMMENT '药物过敏详情（反应程度），例：[{"drug":"青霉素","reaction":"皮疹"}]',
+  `allergy_other_desc` VARCHAR(500) COMMENT '其他过敏原（非食物），例：花粉；尘螨',
+  
+  -- 当前用药（文本）
+  `current_medication_list` TEXT COMMENT '当前用药清单，一行一个药品，例：硝苯地平30mg bid；二甲双胍0.5g tid',
+  `medication_compliance_level` VARCHAR(50) COMMENT '用药依从性：良好/一般/差，例：良好',
+  
+  -- 非药物治疗
+  `other_treatment_plan` VARCHAR(1000) COMMENT '非药物治疗方案，例：低盐低脂饮食；每周康复训练3次',
+  `treatment_notes` VARCHAR(1000) COMMENT '治疗注意事项，例：监测血压血糖，避免低血糖',
+  
+  -- 关键体征与指标（独立字段）
+  `ref_measurement_id` BIGINT COMMENT '关联身体测量表记录ID，例：20001',
+  `sbp_mmhg` INT COMMENT '收缩压(mmHg)，例：130',
+  `dbp_mmhg` INT COMMENT '舒张压(mmHg)，例：85',
+  `fbg_mmol_L` DECIMAL(5,2) COMMENT '空腹血糖(mmol/L)，例：6.1',
+  `hba1c_percent` DECIMAL(4,2) COMMENT '糖化血红蛋白(%)，例：7.0',
+  `total_cholesterol_mmol_L` DECIMAL(5,2) COMMENT '总胆固醇(mmol/L)，例：5.2',
+  `triglyceride_mmol_L` DECIMAL(5,2) COMMENT '甘油三酯(mmol/L)，例：1.8',
+  `alt_u_L` INT COMMENT '谷丙转氨酶(U/L)，例：35',
+  `creatinine_umol_L` INT COMMENT '肌酐(μmol/L)，例：80',
+  
+  -- 功能状态与控制水平
+  `blood_pressure_control_level` VARCHAR(50) COMMENT '血压控制水平：良好/一般/差/未评估，例：良好',
+  `blood_sugar_control_level` VARCHAR(50) COMMENT '血糖控制水平：良好/一般/差/未评估，例：良好',
+  `lipid_control_level` VARCHAR(50) COMMENT '血脂控制水平：良好/一般/差/未评估，例：一般',
+  `liver_function_status` VARCHAR(50) COMMENT '肝功能状态：正常/轻度异常/重度异常，例：正常',
+  `renal_function_status` VARCHAR(50) COMMENT '肾功能状态：正常/轻度异常/重度异常，例：正常',
+  `cardiac_function_level` VARCHAR(50) COMMENT '心功能NYHA分级：I/II/III/IV，例：II',
+  
+  -- 综合评估与风险
+  `latest_health_assessment` VARCHAR(1000) COMMENT '本次健康综合评估结论，例：高血压3级，糖尿病，建议生活方式干预',
+  `assessment_time` DATE COMMENT '本次评估时间，例：2025-05-10',
+  `disease_complications` VARCHAR(1000) COMMENT '慢病并发症，分号分隔，例：糖尿病肾病；高血压视网膜病变',
+  `fall_risk_disease_factors` VARCHAR(500) COMMENT '跌倒相关疾病因素，例：体位性低血压；视物模糊',
+  `malnutrition_risk_level` VARCHAR(50) COMMENT '营养不良风险等级：低/中/高，例：中',
+  `pressure_sore_risk_level` VARCHAR(50) COMMENT '压疮风险等级：低/中/高，例：低',
+  `other_health_risks` VARCHAR(1000) COMMENT '其他健康风险提示，例：肌少症风险；跌倒高风险',
+  
+  -- 本次就诊信息
+  `visit_date` DATE COMMENT '本次就诊/评估日期，例：2025-05-10',
+  `visit_department` VARCHAR(100) COMMENT '就诊科室，例：心血管内科',
+  `visit_diagnosis` VARCHAR(1000) COMMENT '诊断结论，例：高血压病3级，2型糖尿病',
+  `doctor_core_advice` VARCHAR(1000) COMMENT '医生核心医嘱，例：低盐低脂糖尿病饮食；监测血压血糖',
+  `follow_up_plan` VARCHAR(500) COMMENT '随访计划，例：1个月后复查血脂',
+  
+  -- 备注与业务时间
+  `notes` VARCHAR(1000) COMMENT '其他备注，例：患者拒绝胰岛素治疗'
+) ENGINE=OLAP
+-- 【修复】DUPLICATE KEY 引用字段名与列定义保持一致（record_date）
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`)
+COMMENT 'DWD层-长者疾病健康信息表（明细模型，每次就诊/评估一条记录）'
+-- 【修复】PARTITION BY RANGE 引用字段名与列定义保持一致（record_date）
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+  -- 【修复】enable_persistent_index 仅适用于 UNIQUE KEY 模型，DUPLICATE KEY 不支持，已删除
+);
+
+
+
+----  业务子表 dwd_ec_svc_elder_care_execution（照护与执行条件）
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_model_elder_care_execution` (
+  -- 核心关联与时间
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者ID，例：EL_202400001234',
+  -- 【修复】DATE 类型备注中去掉时间部分
+  `record_date` DATE NOT NULL COMMENT '快照日期（分区键），例：2025-01-10',
+  
+  -- 记录追溯
+  `record_id` VARCHAR(100) COMMENT '记录唯一ID，例：REC_20250110_001',
+  `record_source` VARCHAR(50) COMMENT '记录来源：入院评估/月度评估/照护变更/康复评估，例：月度评估',
+  `assessor_id` VARCHAR(50) COMMENT '评估人ID/护士ID，例：NURSE_001',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-01-10 20:00:00',
+  -- 【修复】删除下方重复的 data_source 和 dw_create_time，已统一保留在此处
+  
+  -- 照护等级
+  `care_level` VARCHAR(50) COMMENT '照护等级：自理/半自理/轻度失能/中度失能/重度失能/全失能，例：中度失能',
+  
+  -- ADL 评分与协助事项
+  `adl_score` INT COMMENT 'ADL评分（0-100，越高越好），例：65',
+  `adl_assistance_required` VARCHAR(500) COMMENT '需协助事项，多个用分号分隔，例：进食；如厕；洗澡',
+  
+  -- 移动能力
+  `mobility_status` VARCHAR(50) COMMENT '移动能力：独立行走/助行器行走/轮椅移动/卧床不起/搀扶行走，例：轮椅移动',
+  
+  -- 跌倒风险与历史
+  `fall_risk_level` VARCHAR(20) COMMENT '跌倒风险等级：低/中/高/极高，例：高',
+  `fall_history` VARCHAR(50) COMMENT '跌倒史：无/1次/2次及以上/1年内有跌倒，例：1年内有跌倒',
+  
+  -- 认知与精神（拆分常用标志，保留JSON）
+  `cognitive_status` VARCHAR(50) COMMENT '认知状态：清晰/轻度障碍/中度障碍/重度障碍/痴呆/完全失智，例：中度障碍',
+  `mental_status_tags` JSON COMMENT '精神状态标签数组，例：["焦虑","易怒"]',
+  `communication_ability` VARCHAR(50) COMMENT '沟通能力：正常/轻度障碍/中度障碍/重度障碍/无法沟通，例：轻度障碍',
+  
+  -- 感知觉（拆分为独立字段，避免JSON）
+  `vision_status` VARCHAR(50) COMMENT '视觉状态：正常/近视/白内障/失明，例：白内障',
+  `hearing_status` VARCHAR(50) COMMENT '听觉状态：正常/轻度障碍/重度障碍/失聪，例：轻度障碍',
+  
+  -- 运动限制
+  `exercise_restrictions` VARCHAR(500) COMMENT '运动限制，多个用分号分隔，例：不可弯腰；不可负重；仅限慢走',
+  
+  -- 特殊照护要求
+  `special_care_requirements` VARCHAR(1000) COMMENT '特殊照护要求，多个用分号分隔，例：防跌倒；防压疮；夜间巡视',
+  
+  -- 应急处理
+  `emergency_response_notes` VARCHAR(1000) COMMENT '紧急情况处理说明，例：跌倒后勿随意移动，立即通知医护；窒息用海姆立克法',
+  
+  -- 其他字段
+  `is_deleted` TINYINT DEFAULT 0 COMMENT '逻辑删除：0正常 1删除，例：0',
+  `notes` VARCHAR(1000) COMMENT '备注，例：老人拒绝翻身，需耐心沟通'
+  
+) ENGINE=OLAP
+-- 【修复】DUPLICATE KEY 引用字段名与列定义保持一致（record_date）
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`)
+COMMENT 'DWD层-长者照护与执行条件表（明细模型·全历史·健康档案子集）'
+-- 【修复】PARTITION BY RANGE 引用字段名与列定义保持一致（record_date）
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+  -- 【修复】enable_persistent_index 仅适用于 UNIQUE KEY 模型，DUPLICATE KEY 不支持，已删除
+);
+
+
+
+---5. 业务子表 4：ads_ec_model_elder_health_history（历史健康状况摘要） 要求更新频率不能高
+---设计要点：聚合模型，按天聚合健康指标，用于趋势分析和历史回溯。
+
+CREATE TABLE `global_model_ec_ads.ads_ec_mhc_elder_health_history` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者ID，例：EL_202400001234',
+  `stat_date` DATE NOT NULL COMMENT '统计日期（天粒度），例：2025-05-10',
+  
+  -- 血压相关
+  `avg_systolic_bp` DECIMAL(5,1) COMMENT '平均收缩压(mmHg)，例：128.5',
+  `avg_diastolic_bp` DECIMAL(5,1) COMMENT '平均舒张压(mmHg)，例：82.0',
+  `bp_abnormal_count` INT COMMENT '血压异常次数，例：2',
+  
+  -- 血糖相关
+  `avg_fasting_glucose` DECIMAL(5,2) COMMENT '平均空腹血糖(mmol/L)，例：6.20',
+  `avg_postprandial_2h_glucose` DECIMAL(5,2) COMMENT '平均餐后2h血糖(mmol/L)，例：8.50',
+  `glucose_abnormal_days` INT COMMENT '血糖异常天数，例：3',
+  
+  -- 睡眠相关
+  `avg_sleep_duration` DECIMAL(5,1) COMMENT '平均睡眠时长(小时)，例：7.5',
+  `deep_sleep_ratio` DECIMAL(4,1) COMMENT '深睡占比(%)，例：22.5',
+  `nighttime_awakenings` INT COMMENT '夜醒次数，例：2',
+  
+  -- 运动相关
+  `avg_step_count` INT COMMENT '平均步数，例：3500',
+  `avg_exercise_duration` DECIMAL(5,1) COMMENT '平均主动运动时长(分钟)，例：30.0',
+  
+  -- 体重与体成分
+  `avg_weight` DECIMAL(5,1) COMMENT '平均体重(kg)，例：62.5',
+  `avg_bmi` DECIMAL(4,1) COMMENT '平均BMI，例：23.4',
+  `avg_body_fat_rate` DECIMAL(4,1) COMMENT '平均体脂率(%)，例：28.5',
+  `avg_muscle_mass` DECIMAL(5,1) COMMENT '平均骨骼肌量(kg)，例：22.3',
+  
+  -- 心率/血氧/依从性
+  `avg_heart_rate` DECIMAL(5,1) COMMENT '平均心率(次/分)，例：72.5',
+  `avg_blood_oxygen` DECIMAL(4,1) COMMENT '平均血氧饱和度(%)，例：97.5',
+  `medication_compliance_rate` DECIMAL(4,1) COMMENT '用药依从性(%)，例：85.0',
+  
+  -- 审计字段
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `stat_date`)
+COMMENT '长者健康状况日聚合表（按天聚合，按月分区，每日覆盖）'
+PARTITION BY RANGE(`stat_date`) ()
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true",
+  "dynamic_partition.enable" = "true",              -- 开启动态分区
+  "dynamic_partition.time_unit" = "MONTH",          -- 按月分区
+  "dynamic_partition.start" = "-12",                -- 保留最近12个月的分区
+  "dynamic_partition.end" = "1",                    -- 预先创建未来1个月的分区
+  "dynamic_partition.prefix" = "p",                 -- 分区名前缀，如 p202501
+  "dynamic_partition.buckets" = "16"                -- 分桶数
+);
+
+----长者检查、检验表 - dwd_ec_elder_exam_test_detail
+-- 【修复】PRIMARY KEY ... NOT ENFORCED 为 Flink SQL 语法，Doris 不支持；
+--        改为 Doris 标准 UNIQUE KEY 模型，Key 列已位于列定义最前
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_exam_test_detail` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `record_date` DATE NOT NULL COMMENT '检查/检验日期（分区键），例：2025-05-10',
+  `exam_type` VARCHAR(100) NOT NULL COMMENT '检查类型，例：血常规',
+  `exam_item` VARCHAR(100) NOT NULL COMMENT '检查项目，例：血红蛋白',
+  `exam_result` VARCHAR(100) COMMENT '检查结果，例：110 g/L',
+  `reference_range` VARCHAR(50) COMMENT '参考范围，例：120-160 g/L',
+  `abnormal_flag` TINYINT COMMENT '是否异常：0正常 1异常，例：1',
+  `doctor_name` VARCHAR(50) COMMENT '检查医生，例：王医生',
+  `exam_org` VARCHAR(100) COMMENT '检查机构，例：深圳市人民医院',
+  `notes` VARCHAR(500) COMMENT '备注，例：需复查',
+  `delete_status` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0未删除 1已删除，例：0',
+  `update_time` DATETIME COMMENT '修改时间，例：2025-05-10 14:20:00',
+  `update_user` BIGINT COMMENT '修改人ID，例：2002',
+  `update_user_name` VARCHAR(50) COMMENT '修改人名称，例：张护士',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：HIS',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `record_date`, `exam_type`, `exam_item`)
+COMMENT 'DWD层-长者检查检验明细表（按月分区）'
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+---- 长者不良反应表 - dwd_ec_elder_adverse_reaction_detail
+-- 【修复】PRIMARY KEY ... NOT ENFORCED 改为 Doris 标准 UNIQUE KEY 模型
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_adverse_reaction_detail` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `record_date` DATE NOT NULL COMMENT '不良反应发生日期（分区键），例：2025-03-15',
+  `reaction_type` VARCHAR(50) NOT NULL COMMENT '类型：药物/食物/其他，例：药物',
+  `substance` VARCHAR(100) NOT NULL COMMENT '触发物（药品/食物名），例：青霉素',
+  `reaction_detail` VARCHAR(500) COMMENT '反应描述，例：皮疹，全身红疹，伴瘙痒',
+  `severity` VARCHAR(50) COMMENT '严重程度：轻度/中度/重度，例：中度',
+  `handling` VARCHAR(500) COMMENT '处理措施，例：立即停药，给予抗过敏药物治疗',
+  `doctor_name` VARCHAR(50) COMMENT '处理医生，例：李医生',
+  `notes` VARCHAR(500) COMMENT '备注，例：已记录过敏史，避免再次使用',
+  `delete_status` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0未删除 1已删除，例：0',
+  `update_time` DATETIME COMMENT '修改时间，例：2025-03-15 16:00:00',
+  `update_user` BIGINT COMMENT '修改人ID，例：2003',
+  `update_user_name` VARCHAR(50) COMMENT '修改人名称，例：李护士',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-03-15 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `record_date`, `reaction_type`, `substance`)
+COMMENT 'DWD层-长者不良反应明细表（按月分区）'
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+----长者体检表 - dwd_ec_elder_physical_exam_detail
+-- 【修复】PRIMARY KEY ... NOT ENFORCED 改为 Doris 标准 UNIQUE KEY 模型
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_physical_exam_detail` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `exam_date` DATE NOT NULL COMMENT '体检日期（分区键），例：2025-01-15',
+  `height_cm` DECIMAL(5,2) COMMENT '身高(cm)，例：165.00',
+  `weight_kg` DECIMAL(5,2) COMMENT '体重(kg)，例：58.50',
+  `bmi` DECIMAL(4,1) COMMENT 'BMI（体质指数），例：21.5',
+  `blood_pressure_sbp` INT COMMENT '收缩压(mmHg)，例：130',
+  `blood_pressure_dbp` INT COMMENT '舒张压(mmHg)，例：82',
+  `heart_rate` INT COMMENT '心率(次/分)，例：72',
+  `blood_glucose` DECIMAL(5,2) COMMENT '空腹血糖(mmol/L)，例：5.80',
+  `cholesterol` DECIMAL(5,2) COMMENT '总胆固醇(mmol/L)，例：4.80',
+  `notes` VARCHAR(500) COMMENT '备注，例：体重较上次增加2kg',
+  `delete_status` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0未删除 1已删除，例：0',
+  `update_time` DATETIME COMMENT '修改时间，例：2025-01-15 10:30:00',
+  `update_user` BIGINT COMMENT '修改人ID，例：2001',
+  `update_user_name` VARCHAR(50) COMMENT '修改人名称，例：王护士',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构体检系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-01-15 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `exam_date`)
+COMMENT 'DWD层-长者体检明细表（按月分区）'
+PARTITION BY RANGE(`exam_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+----6. 业务子表 5：dwd_ec_elder_vital_signs_detail（日常体征监测记录）
+----设计要点：明细模型，每次测量一条记录，高频写入，按月分区。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_vital_signs_detail` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `record_date` DATE NOT NULL COMMENT '测量日期（分区键），例：2025-05-10',
+  `measure_time` DATETIME NOT NULL COMMENT '具体测量时间，例：2025-05-10 08:15:00',
+  `measure_type` VARCHAR(50) NOT NULL COMMENT '测量类型：血压/血糖/体温/心率/血氧/体重/其他，例：血压',
+
+  -- 【血压】
+  `sbp_mmhg` INT COMMENT '收缩压(mmHg)，例：128',
+  `dbp_mmhg` INT COMMENT '舒张压(mmHg)，例：82',
+  `bp_position` VARCHAR(20) COMMENT '测量体位：坐位/立位/卧位，例：坐位',
+  `bp_arm` VARCHAR(10) COMMENT '测量手臂：左/右，例：左',
+  `bp_abnormal_flag` TINYINT COMMENT '血压是否异常：0正常 1偏高 2偏低，例：1',
+
+  -- 【血糖】
+  `glucose_mmol_L` DECIMAL(5,2) COMMENT '血糖值(mmol/L)，例：6.30',
+  `glucose_timing` VARCHAR(20) COMMENT '血糖测量时机：空腹/餐前/餐后1h/餐后2h/随机，例：餐后2h',
+  `glucose_abnormal_flag` TINYINT COMMENT '血糖是否异常：0正常 1偏高 2偏低，例：0',
+
+  -- 【体温】
+  `temperature_celsius` DECIMAL(4,1) COMMENT '体温(℃)，例：36.8',
+  `temperature_site` VARCHAR(20) COMMENT '测温部位：口腔/腋下/耳道/额部，例：腋下',
+  `fever_flag` TINYINT COMMENT '是否发热：0否 1是，例：0',
+
+  -- 【心率/脉搏】
+  `heart_rate_bpm` INT COMMENT '心率(次/分)，例：75',
+  `pulse_rhythm` VARCHAR(20) COMMENT '脉律：规则/不规则，例：规则',
+
+  -- 【血氧】
+  `spo2_percent` DECIMAL(4,1) COMMENT '血氧饱和度(%)，例：97.5',
+  `spo2_abnormal_flag` TINYINT COMMENT '血氧是否异常：0正常 1偏低，例：0',
+
+  -- 【体重/BMI】
+  `weight_kg` DECIMAL(5,2) COMMENT '体重(kg)，例：62.50',
+  `bmi` DECIMAL(4,1) COMMENT 'BMI（体质指数），例：23.1',
+
+  -- 【呼吸】
+  `respiratory_rate` INT COMMENT '呼吸频率(次/分)，例：18',
+
+  -- 【综合异常与备注】
+  `overall_abnormal_flag` TINYINT COMMENT '本次测量是否存在异常：0否 1是，例：0',
+  `abnormal_description` VARCHAR(500) COMMENT '异常描述，例：收缩压偏高，已通知主管护士',
+  `measure_device` VARCHAR(100) COMMENT '测量设备，例：欧姆龙电子血压计 HEM-7136',
+  `measurer_id` VARCHAR(50) COMMENT '测量人ID，例：NURSE_002',
+  `measurer_name` VARCHAR(50) COMMENT '测量人姓名，例：刘护士',
+  `notes` VARCHAR(500) COMMENT '备注，例：老人情绪激动，建议休息后复测',
+
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`, `measure_time`, `measure_type`)
+COMMENT 'DWD层-长者日常体征监测明细表（每次测量一条，按月分区）'
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+);
+
+
+----7. 业务子表 6：dwd_ec_elder_medication_record（用药执行记录）
+----设计要点：明细模型，每次发药/服药一条记录，支持依从性分析。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_medication_record` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `record_date` DATE NOT NULL COMMENT '用药日期（分区键），例：2025-05-10',
+  `plan_admin_time` DATETIME NOT NULL COMMENT '计划给药时间，例：2025-05-10 08:00:00',
+
+  -- 【药品信息】
+  `drug_code` VARCHAR(50) COMMENT '药品编码，例：DR_001023',
+  `drug_name` VARCHAR(100) NOT NULL COMMENT '药品名称，例：硝苯地平缓释片',
+  `drug_spec` VARCHAR(100) COMMENT '药品规格，例：30mg/片',
+  `dosage` VARCHAR(50) COMMENT '单次剂量，例：1片',
+  `dosage_unit` VARCHAR(20) COMMENT '剂量单位，例：片',
+  `admin_route` VARCHAR(50) COMMENT '给药途径：口服/肌注/静脉/外用/吸入，例：口服',
+  `frequency` VARCHAR(50) COMMENT '给药频次，例：每日一次（QD）',
+  `indication` VARCHAR(200) COMMENT '用药目的/适应症，例：控制高血压',
+
+  -- 【执行信息】
+  `actual_admin_time` DATETIME COMMENT '实际给药时间，例：2025-05-10 08:12:00',
+  `exec_status` TINYINT COMMENT '执行状态：0未执行 1已执行 2拒绝服药 3漏服，例：1',
+  `exec_nurse_id` VARCHAR(50) COMMENT '执行护士ID，例：NURSE_003',
+  `exec_nurse_name` VARCHAR(50) COMMENT '执行护士姓名，例：王护士',
+  `refuse_reason` VARCHAR(200) COMMENT '拒绝服药原因（exec_status=2时填写），例：胃部不适，拒绝服药',
+
+  -- 【用药反应观察】
+  `adverse_reaction_flag` TINYINT COMMENT '是否出现不良反应：0否 1是，例：0',
+  `adverse_reaction_desc` VARCHAR(500) COMMENT '不良反应描述，例：服药后出现轻微头晕',
+
+  -- 【处方来源】
+  `prescription_id` VARCHAR(100) COMMENT '处方单ID，例：RX_20250510_001',
+  `prescriber_name` VARCHAR(50) COMMENT '处方医生姓名，例：张医生',
+
+  `notes` VARCHAR(500) COMMENT '备注，例：需配温水服用，避免与葡萄柚同服',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+DUPLICATE KEY(`tenant_id`, `elder_id`, `record_date`, `plan_admin_time`)
+COMMENT 'DWD层-长者用药执行记录表（每次发药一条，按月分区）'
+PARTITION BY RANGE(`record_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+);
+
+
+----8. 业务子表 7：dwd_ec_elder_care_service_record（照护服务执行记录）
+----设计要点：明细模型，每次照护服务执行一条，支持服务完成率、人力统计。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_care_service_record` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `service_date` DATE NOT NULL COMMENT '服务日期（分区键），例：2025-05-10',
+  `plan_service_time` DATETIME NOT NULL COMMENT '计划服务时间，例：2025-05-10 07:30:00',
+
+  -- 【服务分类】
+  `service_plan_id` VARCHAR(100) COMMENT '所属服务计划ID，例：SP_EL_202400001234_202505',
+  `service_category` VARCHAR(50) COMMENT '服务大类：生活照料/医疗护理/康复训练/心理慰藉/社工服务，例：生活照料',
+  `service_type_code` VARCHAR(50) COMMENT '服务类型编码，例：SVC_BATH',
+  `service_type_name` VARCHAR(100) COMMENT '服务类型名称，例：协助洗澡',
+  `service_item_code` VARCHAR(50) COMMENT '服务项目编码，例：ITEM_BATH_001',
+  `service_item_name` VARCHAR(100) COMMENT '服务项目名称，例：床上擦浴',
+
+  -- 【执行信息】
+  `actual_start_time` DATETIME COMMENT '实际开始时间，例：2025-05-10 07:35:00',
+  `actual_end_time` DATETIME COMMENT '实际结束时间，例：2025-05-10 08:00:00',
+  `duration_minutes` INT COMMENT '实际服务时长（分钟），例：25',
+  `exec_status` TINYINT COMMENT '执行状态：0未执行 1已完成 2部分完成 3取消，例：1',
+  `cancel_reason` VARCHAR(200) COMMENT '取消原因（exec_status=3时填写），例：老人外出就医',
+
+  -- 【执行人员】
+  `caregiver_id` VARCHAR(50) COMMENT '主要照护人员ID，例：CARE_005',
+  `caregiver_name` VARCHAR(50) COMMENT '主要照护人员姓名，例：陈护工',
+  `assistant_caregiver_id` VARCHAR(50) COMMENT '协助照护人员ID，例：CARE_008',
+  `assistant_caregiver_name` VARCHAR(50) COMMENT '协助照护人员姓名，例：林护工',
+
+  -- 【老人配合与反馈】
+  `elder_cooperation` TINYINT COMMENT '老人配合度：1主动配合 2被动配合 3拒绝配合，例：1',
+  `elder_feedback` VARCHAR(200) COMMENT '老人反馈，例：感觉舒适，情绪良好',
+  `abnormal_observation` VARCHAR(500) COMMENT '异常观察记录，例：洗澡时发现背部有压红，已上报',
+
+  -- 【质量管理】
+  `quality_check_flag` TINYINT COMMENT '是否经过质量抽查：0否 1是，例：0',
+  `quality_check_result` VARCHAR(50) COMMENT '质量抽查结果：合格/不合格/待改进，例：合格',
+
+  `notes` VARCHAR(500) COMMENT '备注，例：老人皮肤干燥，涂抹润肤乳',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+DUPLICATE KEY(`tenant_id`, `elder_id`, `service_date`, `plan_service_time`)
+COMMENT 'DWD层-长者照护服务执行明细表（每次服务一条，按月分区）'
+PARTITION BY RANGE(`service_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2"
+);
+
+
+----9. 业务子表 8：dwd_ec_elder_assessment_record（综合能力评估记录）
+----设计要点：UNIQUE KEY，每次评估按类型覆盖，支持能力等级趋势分析。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_assessment_record` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `assess_date` DATE NOT NULL COMMENT '评估日期（分区键），例：2025-05-10',
+  `assess_type` VARCHAR(50) NOT NULL COMMENT '评估类型：综合能力/ADL/MMSE/Barthel/跌倒风险/压疮风险/营养风险，例：综合能力',
+
+  -- 【评估概要】
+  `assess_id` VARCHAR(100) COMMENT '评估单ID，例：ASSESS_20250510_001',
+  `assess_cycle` VARCHAR(20) COMMENT '评估周期：入院/月度/季度/年度/临时，例：月度',
+  `assessor_id` VARCHAR(50) COMMENT '评估人ID，例：NURSE_001',
+  `assessor_name` VARCHAR(50) COMMENT '评估人姓名，例：李护士',
+  `assess_org` VARCHAR(100) COMMENT '评估机构，例：南山养老院',
+
+  -- 【ADL（Barthel指数，0-100）】
+  `adl_total_score` INT COMMENT 'ADL总分（0-100，分值越高越好），例：60',
+  `adl_eating_score` INT COMMENT '进食（0/5/10），例：10',
+  `adl_bathing_score` INT COMMENT '洗澡（0/5），例：0',
+  `adl_grooming_score` INT COMMENT '修饰（0/5），例：5',
+  `adl_dressing_score` INT COMMENT '穿衣（0/5/10），例：5',
+  `adl_bowel_score` INT COMMENT '控制大便（0/5/10），例：10',
+  `adl_bladder_score` INT COMMENT '控制小便（0/5/10），例：10',
+  `adl_toilet_score` INT COMMENT '如厕（0/5/10），例：5',
+  `adl_transfer_score` INT COMMENT '床椅转移（0/5/10/15），例：10',
+  `adl_mobility_score` INT COMMENT '平地行走（0/5/10/15），例：5',
+  `adl_stairs_score` INT COMMENT '上下楼梯（0/5/10），例：0',
+
+  -- 【MMSE（0-30，≤17分认知障碍）】
+  `mmse_total_score` INT COMMENT 'MMSE总分（0-30），例：22',
+  `mmse_orientation_score` INT COMMENT '定向力（0-10），例：8',
+  `mmse_registration_score` INT COMMENT '即刻记忆（0-3），例：3',
+  `mmse_attention_score` INT COMMENT '注意力和计算力（0-5），例：3',
+  `mmse_recall_score` INT COMMENT '延迟回忆（0-3），例：2',
+  `mmse_language_score` INT COMMENT '语言能力（0-9），例：6',
+
+  -- 【跌倒风险（Morse，0-125，≥45为高风险）】
+  `morse_fall_score` INT COMMENT 'Morse跌倒风险评分（0-125），例：55',
+  `fall_risk_level` VARCHAR(20) COMMENT '跌倒风险等级：低（<25）/中（25-44）/高（≥45），例：高',
+
+  -- 【压疮风险（Braden，6-23，分值越低风险越高）】
+  `braden_score` INT COMMENT 'Braden压疮风险评分（6-23），例：16',
+  `pressure_sore_risk_level` VARCHAR(20) COMMENT '压疮风险等级：低（≥18）/中（13-17）/高（≤12），例：低',
+
+  -- 【营养风险（MNA-SF，0-14）】
+  `mna_sf_score` INT COMMENT 'MNA-SF营养筛查评分（0-14），例：10',
+  `nutrition_risk_level` VARCHAR(20) COMMENT '营养风险等级：正常（≥12）/存在风险（8-11）/营养不良（≤7），例：存在风险',
+
+  -- 【综合能力等级】
+  `capacity_level_code` VARCHAR(20) COMMENT '能力等级编码，例：CARE_02',
+  `capacity_level_name` VARCHAR(50) COMMENT '能力等级：完全自理/轻度失能/中度失能/重度失能/完全失能，例：中度失能',
+  `capacity_change_flag` TINYINT COMMENT '与上次相比：0无变化 1好转 2下降，例：2',
+
+  -- 【结论与建议】
+  `assess_conclusion` VARCHAR(1000) COMMENT '综合评估结论，例：ADL 60分，中度失能，建议调整为二级护理',
+  `care_plan_suggestion` VARCHAR(1000) COMMENT '照护计划调整建议，例：增加辅助行走训练；加强压疮预防措施',
+  `next_assess_date` DATE COMMENT '下次评估日期，例：2025-08-10',
+
+  `notes` VARCHAR(500) COMMENT '备注，例：老人当日情绪欠佳，部分项目建议复评',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-10 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `assess_date`, `assess_type`)
+COMMENT 'DWD层-长者综合能力评估记录表（按类型覆盖更新，按月分区）'
+PARTITION BY RANGE(`assess_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+----10. 业务子表 9：dwd_ec_elder_incident_record（安全事件/意外记录）
+----设计要点：UNIQUE KEY，每次事件一条，含跌倒、走失、噎食、突发疾病等，支持风险分析。
+
+CREATE TABLE `global_model_ec_dwd.dwd_ec_elder_incident_record` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `incident_date` DATE NOT NULL COMMENT '事件发生日期（分区键），例：2025-04-20',
+  `incident_no` VARCHAR(100) NOT NULL COMMENT '事件编号，例：INC_EL_202400001234_20250420_001',
+
+  -- 【事件基本信息】
+  `incident_type` VARCHAR(50) COMMENT '事件类型：跌倒/走失/噎食/坠床/烫伤/突发疾病/自伤/其他，例：跌倒',
+  `incident_time` DATETIME COMMENT '事件发生时间，例：2025-04-20 15:32:00',
+  `incident_location` VARCHAR(100) COMMENT '事件发生地点，例：卫生间门口',
+  `incident_description` VARCHAR(2000) COMMENT '事件经过描述，例：老人如厕返回途中，因地面湿滑跌倒，意识清醒',
+
+  -- 【受伤情况】
+  `injury_flag` TINYINT COMMENT '是否受伤：0否 1是，例：1',
+  `injury_level` VARCHAR(20) COMMENT '受伤程度：无/轻微/轻度/中度/重度，例：轻微',
+  `injury_description` VARCHAR(500) COMMENT '受伤部位及描述，例：右膝部皮肤擦伤，约2cm×1cm',
+
+  -- 【发现与报告】
+  `discoverer_name` VARCHAR(50) COMMENT '发现人姓名，例：刘护工',
+  `discoverer_role` VARCHAR(50) COMMENT '发现人角色：护士/护工/医生/家属/老人自述，例：护工',
+  `report_time` DATETIME COMMENT '上报时间，例：2025-04-20 15:35:00',
+  `report_to` VARCHAR(100) COMMENT '上报对象，例：主管护士李护士、值班医生张医生',
+
+  -- 【处理措施】
+  `immediate_action` VARCHAR(1000) COMMENT '即时处置，例：检查伤口，消毒包扎，测量生命体征，通知家属',
+  `follow_up_action` VARCHAR(1000) COMMENT '后续跟进，例：加强防跌倒巡视，申请康复科会诊',
+  `handler_name` VARCHAR(50) COMMENT '处置人姓名，例：李护士',
+  `handler_role` VARCHAR(50) COMMENT '处置人角色：护士/医生/护工，例：护士',
+
+  -- 【家属通知】
+  `family_notified_flag` TINYINT COMMENT '是否通知家属：0否 1是，例：1',
+  `family_notify_time` DATETIME COMMENT '通知家属时间，例：2025-04-20 15:50:00',
+  `family_response` VARCHAR(500) COMMENT '家属反馈，例：家属表示理解，要求加强防护',
+
+  -- 【医疗介入】
+  `medical_intervention_flag` TINYINT COMMENT '是否需要医疗介入：0否 1是，例：0',
+  `medical_intervention_desc` VARCHAR(500) COMMENT '医疗介入描述，例：转急诊检查，排除骨折',
+  `hospitalization_flag` TINYINT COMMENT '是否需要住院：0否 1是，例：0',
+
+  -- 【事件闭环】
+  `incident_status` TINYINT COMMENT '处理状态：0处理中 1已闭环，例：1',
+  `close_time` DATETIME COMMENT '事件闭环时间，例：2025-04-21 10:00:00',
+  `root_cause_analysis` VARCHAR(1000) COMMENT '根因分析，例：地面湿滑未及时擦干，夜间照明不足',
+  `preventive_measures` VARCHAR(1000) COMMENT '预防改进措施，例：卫生间增设防滑垫，配置夜间感应灯',
+
+  `notes` VARCHAR(500) COMMENT '备注，例：已录入不良事件上报系统',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-04-20 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `incident_date`, `incident_no`)
+COMMENT 'DWD层-长者安全事件/意外记录表（按月分区）'
+PARTITION BY RANGE(`incident_date`) (
+  PARTITION p202605 VALUES LESS THAN ('2026-06-01'),
+  PARTITION p202606 VALUES LESS THAN ('2026-07-01'),
+  PARTITION p202607 VALUES LESS THAN ('2026-08-01'),
+  PARTITION p202608 VALUES LESS THAN ('2026-09-01'),
+  PARTITION p202609 VALUES LESS THAN ('2026-10-01'),
+  PARTITION p202610 VALUES LESS THAN ('2026-11-01'),
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01')
+)
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);
+
+
+----11. 维度子表：dim_ec_arc_elder_family_member（长者家属/紧急联系人信息）
+----设计要点：UNIQUE KEY，家属信息相对稳定，按长者+成员ID唯一标识，无需时间分区。
+
+CREATE TABLE `global_model_ec_dim.dim_ec_arc_elder_family_member` (
+  `tenant_id` BIGINT COMMENT '租户ID，例：1001',
+  `elder_id` VARCHAR(100) NOT NULL COMMENT '长者统一ID，例：EL_202400001234',
+  `member_id` VARCHAR(100) NOT NULL COMMENT '家属成员ID，例：FM_EL_202400001234_001',
+
+  -- 【基本信息】
+  `member_name` VARCHAR(50) COMMENT '家属姓名，例：张伟',
+  `relation_code` TINYINT COMMENT '关系编码：1配偶 2子女 3父母 4兄弟姐妹 5孙辈 6其他亲属 7监护人 8朋友，例：2',
+  `relation_name` VARCHAR(20) COMMENT '关系名称，例：儿子',
+  `id_card_no` VARCHAR(30) COMMENT '家属身份证号，例：440301197510231234',
+  `gender` TINYINT COMMENT '性别：1男 2女，例：1',
+  `date_of_birth` DATE COMMENT '出生日期，例：1975-10-23',
+
+  -- 【联系方式】
+  `phone` VARCHAR(20) COMMENT '手机号，例：13812345678',
+  `work_phone` VARCHAR(20) COMMENT '工作电话，例：0755-12345678',
+  `email` VARCHAR(100) COMMENT '电子邮箱，例：zhangwei@example.com',
+  `address` VARCHAR(200) COMMENT '家庭住址，例：深圳市南山区科技园路1号',
+
+  -- 【角色标志】
+  `is_emergency_contact` TINYINT COMMENT '是否紧急联系人：0否 1是，例：1',
+  `emergency_priority` TINYINT COMMENT '紧急联系优先级（1最高），例：1',
+  `is_guardian` TINYINT COMMENT '是否监护人：0否 1是，例：0',
+  `is_primary_contact` TINYINT COMMENT '是否主要联系人（日常沟通）：0否 1是，例：1',
+  `is_fee_payer` TINYINT COMMENT '是否费用缴纳人：0否 1是，例：1',
+
+  -- 【探视信息】
+  `visit_frequency` VARCHAR(50) COMMENT '探视频率，例：每周一次',
+  `last_visit_date` DATE COMMENT '最近探视日期，例：2025-05-03',
+
+  -- 【其他】
+  `occupation` VARCHAR(100) COMMENT '职业，例：公务员',
+  `notes` VARCHAR(500) COMMENT '备注，例：家属工作繁忙，优先发送微信通知',
+  `delete_status` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0未删除 1已删除，例：0',
+  `update_time` DATETIME COMMENT '修改时间，例：2025-05-01 10:00:00',
+  `update_user` BIGINT COMMENT '修改人ID，例：2001',
+  `update_user_name` VARCHAR(50) COMMENT '修改人名称，例：系统管理员',
+  `data_source` VARCHAR(50) COMMENT '数据来源系统，例：机构养老系统',
+  `dw_create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '数仓入库时间，例：2025-05-01 20:00:00'
+) ENGINE=OLAP
+UNIQUE KEY(`tenant_id`, `elder_id`, `member_id`)
+COMMENT 'DIM层-长者家属/紧急联系人信息表（静态维度，无分区）'
+DISTRIBUTED BY HASH(`elder_id`) BUCKETS 16
+PROPERTIES (
+  "replication_num" = "3",
+  "storage_format" = "V2",
+  "enable_persistent_index" = "true"
+);

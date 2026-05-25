@@ -1,0 +1,75 @@
+CREATE TABLE global_model_ec_dim.dim_ec_elder_sleep_risk (
+    risk_id STRING NOT NULL COMMENT '睡眠风险唯一ID',
+    risk_name VARCHAR(255) COMMENT '睡眠风险名称',
+    risk_category STRING COMMENT '风险类别（入睡风险/夜醒风险/呼吸风险/节律风险/REM异常/安全风险）',
+    risk_category_code STRING COMMENT '风险类别编码',
+    sleep_issue_code STRING COMMENT '关联睡眠问题编码（入睡困难=1,夜醒=2,早醒=3,REM异常=4,节律紊乱=5,呼吸障碍=6）',
+    sleep_issue_name STRING COMMENT '关联睡眠问题名称',
+    sleep_phase_affected STRING COMMENT '影响睡眠阶段（入睡期/深睡期/REM）',
+    default_risk_level STRING COMMENT '默认风险等级（高/中/低）',
+    risk_score INT COMMENT '默认风险分值，用于推荐排序',
+    risk_description STRING COMMENT '睡眠风险说明',
+    risk_reason STRING COMMENT '形成该风险的主要原因',
+    risk_consequence STRING COMMENT '可能后果（白天嗜睡/跌倒/认知下降/心血管风险升高等）',
+    risk_triggers STRING COMMENT '常见诱发或加重因素',
+    recommendation_priority INT COMMENT '推荐优先级，数字越小优先级越高',
+    source_type STRING COMMENT '来源类型（文献/指南/专家规则）',
+    source_ref STRING COMMENT '具体来源名称',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '记录入库时间',
+    update_time DATETIME COMMENT '最近更新时间'
+) ENGINE=OLAP
+DUPLICATE KEY(risk_id)
+DISTRIBUTED BY HASH(risk_id) BUCKETS 10
+PROPERTIES (
+    "replication_num" = "1",
+    "storage_format" = "V2"
+);
+
+-- 睡眠风险维度明细数据；来源优先采用公开指南、共识和高质量综述，便于复核。
+INSERT INTO global_model_ec_dim.dim_ec_elder_sleep_risk (
+    risk_id, risk_name, risk_category, risk_category_code,
+    sleep_issue_code, sleep_issue_name, sleep_phase_affected,
+    default_risk_level, risk_score, risk_description, risk_reason,
+    risk_consequence, risk_triggers, recommendation_priority,
+    source_type, source_ref, create_time, update_time
+) VALUES
+('R001', '心理生理性入睡困难风险', '入睡风险', 'RC01', '1', '入睡困难', '入睡期', '中', 70, '上床后清醒时间延长,对睡眠结果过度关注', '条件性觉醒、睡眠努力和睡前反刍形成过度警觉', '睡眠不足,焦虑加重,白天疲劳', '应激事件,卧床刷手机,白天补觉过多,睡前咖啡因', 1, '指南', 'AASM Clinical Practice Guideline: Behavioral and psychological treatments for chronic insomnia disorder in adults, 2021/2023 updates', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R002', '焦虑相关入睡困难风险', '入睡风险', 'RC01', '1', '入睡困难', '入睡期', '中', 68, '睡前担忧、肌肉紧张或心悸使入睡潜伏期延长', '过度警觉和自主神经兴奋升高', '入睡延迟,睡眠浅,日间注意力下降', '工作压力,家庭事件,咖啡因,夜间反复查看时间', 1, '指南', 'WFSBP Guidelines for the pharmacological treatment of anxiety disorders; AASM insomnia behavioral treatment guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R003', '抑郁相关早醒风险', '入睡风险', 'RC01', '3', '早醒', '清晨,REM', '高', 82, '凌晨早醒后难以再次入睡,常伴兴趣下降或情绪低落', 'HPA轴和昼夜节律异常影响睡眠连续性', '日间功能下降,抑郁加重,自伤风险需筛查', '近期丧失事件,慢性病疼痛,社交隔离', 1, '指南', 'CANMAT 2016 Clinical Guidelines for Major Depressive Disorder; AASM insomnia guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R004', '慢性疼痛夜醒风险', '夜醒风险', 'RC02', '2', '夜醒', '深睡期,夜醒', '高', 84, '骨关节、神经病理性疼痛或癌痛导致夜间反复觉醒', '疼痛刺激增强觉醒反应并造成睡眠片段化', '白天嗜睡,跌倒,镇痛药使用增加', '翻身,寒冷,疾病活动,镇痛不足', 1, '指南', 'CDC Clinical Practice Guideline for Prescribing Opioids for Pain, 2022; AASM insomnia guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R005', '夜尿导致睡眠片段化风险', '夜醒风险', 'RC02', '2', '夜醒', '全阶段', '中', 72, '夜间起床排尿次数增多造成睡眠中断', '前列腺增生、糖尿病、心衰、晚间饮水或利尿剂影响', '跌倒,睡眠效率下降,白天疲劳', '睡前大量饮水,酒精,咖啡因,晚间服用利尿剂', 2, '指南', 'EAU Guidelines on Non-neurogenic Male LUTS, 2023; ADA Standards of Care in Diabetes, 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R006', '阻塞性睡眠呼吸暂停风险', '呼吸风险', 'RC03', '6', '呼吸障碍', '深睡期,REM', '高', 95, '打鼾、憋醒、晨起头痛或日间嗜睡提示OSA风险', '上气道塌陷导致间歇低氧和微觉醒', '心血管风险升高,认知下降,交通事故风险', '肥胖,饮酒,仰卧睡眠,镇静药,鼻塞', 1, '指南', 'AASM Clinical Practice Guideline for Diagnostic Testing for Adult OSA, 2017; AASM PAP Treatment Guideline, 2019', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R007', '慢阻肺夜间低氧风险', '呼吸风险', 'RC03', '6', '呼吸障碍', '深睡期', '高', 88, 'COPD患者夜间低氧、咳嗽咳痰或喘息造成睡眠破坏', '通气血流比例失衡和呼吸肌负荷增加', '夜间憋醒,肺心病风险,白天疲劳', '感染,冷空气,吸烟,痰液潴留', 1, '指南', 'GOLD Global Strategy for Prevention, Diagnosis and Management of COPD, 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R008', '哮喘夜间喘息风险', '呼吸风险', 'RC03', '2,6', '夜醒,呼吸障碍', '凌晨,入睡期', '中', 76, '夜间咳嗽、喘息或胸闷使睡眠中断', '夜间气道炎症和气道高反应性增强', '睡眠质量下降,急性发作风险升高', '过敏原,病毒感染,冷空气,控制药物不足', 2, '指南', 'GINA Global Strategy for Asthma Management and Prevention, 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R009', '心衰端坐呼吸夜醒风险', '呼吸风险', 'RC03', '2,6', '夜醒,呼吸障碍', '入睡期,深睡期', '高', 90, '平卧后呼吸困难、阵发性夜间呼吸困难或夜尿增多', '肺淤血和容量负荷增加导致夜间呼吸困难', '急性心衰加重,跌倒,住院风险', '水钠潴留,平卧,感染,利尿不足', 1, '指南', '2022 ACC/AHA/HFSA Guideline for the Management of Heart Failure; 2021 ESC Heart Failure Guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R010', '夜间低血糖觉醒风险', '夜醒风险', 'RC02', '2', '夜醒', '深睡期,REM', '高', 86, '糖尿病患者夜间出汗、心慌、噩梦或觉醒需警惕低血糖', '胰岛素或降糖药与进食运动不匹配', '跌倒,心律失常,认知损害,恐惧入睡', '晚餐少食,运动过量,胰岛素剂量偏大,饮酒', 1, '指南', 'ADA Standards of Care in Diabetes, 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R011', '夜间高血糖夜尿风险', '夜醒风险', 'RC02', '2', '夜醒', '全阶段', '中', 73, '高血糖渗透性利尿导致夜间多次醒来排尿', '血糖控制不佳导致尿量增加和口渴', '睡眠片段化,白天疲劳,跌倒风险', '晚餐高糖,漏服药,感染,饮水过多', 2, '指南', 'ADA Standards of Care in Diabetes, 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R012', '不宁腿综合征入睡风险', '入睡风险', 'RC01', '1', '入睡困难', '入睡期', '中', 78, '夜间腿部不适和活动冲动使入睡困难', '铁缺乏、肾病、神经病变或药物诱发多巴胺通路异常', '入睡延迟,睡眠效率下降,白天困倦', '缺铁,透析间隔,抗抑郁药,咖啡因', 1, '指南', 'AASM Clinical Practice Guideline for the Treatment of Restless Legs Syndrome and Periodic Limb Movement Disorder, 2024; KDIGO CKD guideline 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R013', 'REM睡眠行为异常安全风险', 'REM异常', 'RC05', '4', 'REM异常', 'REM', '高', 92, '梦境演绎、喊叫、挥动肢体或跌落床下提示RBD风险', 'REM期肌张力抑制丧失,常见于帕金森病等突触核蛋白病', '跌倒外伤,同床者受伤,神经退行性疾病提示', '饮酒,睡眠剥夺,部分抗抑郁药,帕金森病', 1, '指南', 'AASM Clinical Practice Guideline for REM Sleep Behavior Disorder, 2023; MDS Parkinson Disease evidence reviews', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R014', '阿尔茨海默病昼夜节律紊乱风险', '节律风险', 'RC04', '5', '节律紊乱', '全阶段', '高', 87, '白天嗜睡、夜间游走或日落综合征影响家庭照护安全', '昼夜节律输出减弱和褪黑素分泌节律改变', '走失,跌倒,照护负担增加,认知波动', '环境改变,感染,白天活动少,夜间照明不足', 1, '文献', 'Sleep Medicine Reviews: Sleep and circadian dysfunction in Alzheimer disease; NICE Dementia guideline NG97', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R015', '帕金森病夜间运动症状风险', 'REM异常', 'RC05', '2,4', '夜醒,REM异常', '深睡期,REM', '高', 86, '翻身困难、肌强直、夜尿或RBD导致睡眠破坏', '多巴胺能波动和运动/非运动症状共同影响睡眠', '夜间跌倒,日间嗜睡,照护负担增加', '左旋多巴峰末现象,焦虑,夜尿,药物调整不当', 1, '指南', 'Movement Disorder Society evidence-based medicine review for Parkinson disease treatment, 2022 update', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R016', '卒中后睡眠障碍风险', '节律风险', 'RC04', '1,2,5', '入睡困难,夜醒,节律紊乱', '全阶段', '高', 84, '卒中后常见失眠、OSA、日间嗜睡或昼夜节律紊乱', '脑损伤影响觉醒网络,并常合并抑郁、疼痛和OSA', '康复参与下降,认知恢复受限,再发血管事件风险', '卒中后抑郁,疼痛,卧床少动,OSA未筛查', 1, '指南', 'AHA/ASA Guideline for the Early Management of Acute Ischemic Stroke, 2019; AASM OSA guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R017', '肾病相关不宁腿和瘙痒风险', '夜醒风险', 'RC02', '1,2', '入睡困难,夜醒', '入睡期,夜醒', '高', 83, '慢性肾病或透析患者因不宁腿、瘙痒、夜尿睡眠受损', '尿毒症毒素、铁代谢、矿物质代谢异常和皮肤瘙痒', '睡眠效率下降,抑郁,心血管风险升高', '高磷饮食,透析不足,贫血,皮肤干燥', 1, '指南', 'KDIGO 2024 Clinical Practice Guideline for CKD; AASM RLS guideline 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R018', '胃食管反流夜醒风险', '夜醒风险', 'RC02', '2', '夜醒', '入睡期,夜醒', '中', 70, '烧心、反酸或反流性咳嗽在平卧后加重', '胃内容物反流刺激食管和上气道', '夜醒,咳嗽,睡眠质量下降', '睡前进食,高脂饮食,平卧,肥胖,饮酒', 2, '指南', 'ACG Clinical Guideline for the Diagnosis and Management of GERD, 2022', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R019', '镇静催眠药相关跌倒风险', '安全风险', 'RC06', '2', '夜醒', '全阶段', '高', 89, '老年人使用苯二氮卓类或Z药后夜间起身易跌倒', '药物导致镇静、反应迟钝、平衡受损和认知损害', '跌倒骨折,谵妄,交通风险,依赖', '合并饮酒,多药联用,夜尿,低血压', 1, '指南', 'American Geriatrics Society Beers Criteria for Potentially Inappropriate Medication Use in Older Adults, 2023', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R020', '直立性低血压夜间跌倒风险', '安全风险', 'RC06', '2', '夜醒', '夜醒', '中', 76, '夜间起床后头晕、眼前发黑或跌倒风险升高', '体位变化时血压调节不足,多种降压药或脱水加重', '跌倒,骨折,恐惧活动,睡眠中断', '脱水,利尿剂,夜尿,降压药叠加', 1, '指南', '2017 ACC/AHA/HRS Guideline for the Evaluation and Management of Syncope; CDC STEADI fall prevention', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R021', '睡前饮酒导致睡眠片段化风险', '夜醒风险', 'RC02', '2,4', '夜醒,REM异常', '深睡期,REM', '中', 75, '饮酒虽可能缩短入睡但会增加后半夜觉醒和REM反跳', '酒精影响GABA和谷氨酸系统并破坏睡眠结构', '夜醒,呼吸暂停加重,跌倒,依赖风险', '睡前饮酒,戒断期,合并镇静药,OSA', 2, '指南', 'WHO mhGAP Intervention Guide for alcohol use disorders; AASM OSA and insomnia guidelines', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R022', '咖啡因晚间摄入入睡风险', '入睡风险', 'RC01', '1', '入睡困难', '入睡期', '低', 58, '下午或晚间咖啡因摄入可延长入睡潜伏期', '腺苷受体拮抗使觉醒水平升高', '入睡延迟,睡眠时间缩短', '咖啡,浓茶,能量饮料,巧克力', 3, '指南', 'AASM insomnia behavioral treatment guideline; Sleep hygiene recommendations in clinical insomnia guidelines', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R023', '屏幕蓝光和睡前信息刺激风险', '入睡风险', 'RC01', '1,5', '入睡困难,节律紊乱', '入睡期', '中', 66, '睡前使用手机或平板导致觉醒增强和睡眠时相延后', '光照抑制褪黑素,信息内容增加认知唤醒', '入睡延迟,睡眠不足,白天疲劳', '刷短视频,夜间强光,床上办公,消息提醒', 2, '指南', 'AASM insomnia behavioral treatment guideline; WHO recommendations on healthy sleep and screen habits for older adults', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R024', '白天久坐少动导致睡眠驱动力不足风险', '节律风险', 'RC04', '1,5', '入睡困难,节律紊乱', '入睡期,全阶段', '中', 64, '白天活动量不足降低夜间睡眠驱动力', '日间体力消耗少、光照少和昼夜节律信号弱', '入睡困难,睡眠浅,情绪低落', '长期卧床,户外活动少,日间小睡过长', 3, '指南', 'WHO Guidelines on Physical Activity and Sedentary Behaviour, 2020; AASM insomnia guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R025', '午睡过长导致夜间入睡困难风险', '节律风险', 'RC04', '1,5', '入睡困难,节律紊乱', '入睡期', '低', 55, '白天长时间午睡或傍晚补觉导致夜间困意不足', '睡眠稳态压力被提前释放', '入睡延迟,作息后移', '午睡超过60分钟,傍晚睡觉,夜间睡眠不足后补觉', 3, '指南', 'AASM insomnia behavioral treatment guideline; sleep hygiene recommendations', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R026', '卧室噪声导致微觉醒风险', '夜醒风险', 'RC02', '2', '夜醒', '全阶段', '中', 62, '交通、邻里或照护设备噪声造成睡眠中断', '突发声音提高觉醒反应和交感神经活动', '夜醒,血压波动,白天疲劳', '交通噪声,电视声,照护设备报警,宠物活动', 2, '文献', 'WHO Environmental Noise Guidelines for the European Region, 2018; Buxton et al., PNAS 2021 natural sounds and health review', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R027', '卧室温湿度不适风险', '环境风险', 'RC07', '1,2', '入睡困难,夜醒', '入睡期,深睡期', '低', 54, '过热、过冷或空气干燥可影响睡眠舒适度', '热调节负荷增加和呼吸道刺激造成觉醒', '入睡困难,夜醒,口干咳嗽', '空调温度不当,被褥过厚,湿度过低,季节变化', 3, '专家规则', 'Sleep hygiene recommendations in AASM insomnia guideline; WHO housing and health guidance', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R028', '夜间照明不足跌倒风险', '安全风险', 'RC06', '2', '夜醒', '夜醒', '中', 74, '夜间起床如厕时环境过暗增加绊倒风险', '视力下降、平衡能力下降和障碍物识别困难', '跌倒,骨折,恐惧夜间起床', '夜尿,地面杂物,无夜灯,拖鞋不合脚', 1, '指南', 'CDC STEADI Older Adult Fall Prevention; NICE Falls in older people guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R029', '视听觉下降导致夜间安全风险', '安全风险', 'RC06', '2', '夜醒', '夜醒', '中', 65, '听力或视力下降影响夜间环境判断和报警感知', '感官输入减少导致定位困难和危险识别延迟', '跌倒,走失,求助延迟', '夜间独居,未佩戴助听器,照明不足', 2, '指南', 'WHO Integrated Care for Older People Guidelines; CDC STEADI fall prevention', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R030', '多药联用导致睡眠紊乱风险', '安全风险', 'RC06', '1,2,5', '入睡困难,夜醒,节律紊乱', '全阶段', '高', 80, '多种药物可能引起嗜睡、失眠、夜尿或低血压', '药物不良反应和相互作用影响觉醒、平衡和代谢', '跌倒,谵妄,睡眠质量下降,依从性差', '镇静药,利尿剂,激素,β受体激动剂,抗胆碱药', 1, '指南', 'AGS Beers Criteria 2023; WHO Medication Safety in Polypharmacy technical report', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R031', '甲亢相关入睡困难风险', '入睡风险', 'RC01', '1', '入睡困难', '入睡期', '中', 69, '甲状腺功能亢进可导致心悸、怕热和入睡困难', '代谢率增高和交感兴奋增强', '睡眠不足,心律失常风险,焦虑加重', '碘摄入,应激,抗甲状腺治疗不足', 2, '指南', '2016 American Thyroid Association Guidelines for Hyperthyroidism', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R032', '夜间心悸觉醒风险', '夜醒风险', 'RC02', '1,2', '入睡困难,夜醒', '入睡期,夜醒', '中', 73, '心房颤动、早搏或焦虑引起心悸导致入睡困难或觉醒', '心率节律异常或交感兴奋增加', '睡眠焦虑,心血管事件风险需评估', '饮酒,咖啡因,感染,甲亢,电解质紊乱', 1, '指南', '2020 ESC Guidelines for the Diagnosis and Management of Atrial Fibrillation', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R033', '皮肤瘙痒夜醒风险', '夜醒风险', 'RC02', '1,2', '入睡困难,夜醒', '入睡期,夜醒', '中', 67, '银屑病、肝肾疾病或干燥皮肤造成瘙痒和抓挠觉醒', '炎症介质、胆汁酸或尿毒症毒素刺激皮肤', '睡眠片段化,皮损加重,情绪烦躁', '皮肤干燥,高磷,胆汁淤积,过热', 2, '指南', 'AAD-NPF Psoriasis guideline; KDIGO CKD guideline; EASL decompensated cirrhosis guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R034', '鼻塞咳嗽入睡困难风险', '入睡风险', 'RC01', '1,2', '入睡困难,夜醒', '入睡期', '低', 56, '上呼吸道感染、鼻炎或咳嗽影响平卧入睡', '上气道炎症、分泌物和咳嗽反射增强', '入睡困难,夜醒,日间疲劳', '病毒感染,过敏原,空气干燥,平卧', 3, '指南', 'NICE Clinical Knowledge Summary: Common cold and allergic rhinitis; GINA 2024', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R035', '认知障碍夜间游走风险', '安全风险', 'RC06', '5', '节律紊乱', '全阶段', '高', 88, '认知障碍老人夜间醒来游走、开门外出或误操作电器', '昼夜节律紊乱、定向力下降和环境线索不足', '走失,跌倒,照护者睡眠剥夺', '环境变化,感染,白天睡眠过多,夜间照明不当', 1, '指南', 'NICE Dementia guideline NG97; Alzheimer Association dementia care practice recommendations', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R036', '骨质疏松夜间跌倒骨折风险', '安全风险', 'RC06', '2', '夜醒', '夜醒', '高', 85, '骨质疏松或既往骨折者夜间跌倒后骨折风险高', '骨密度下降叠加夜尿、药物镇静和平衡能力下降', '髋部骨折,失能,住院,死亡风险增加', '夜尿,地面湿滑,镇静药,视力差', 1, '指南', 'Endocrine Society Osteoporosis Clinical Practice Guideline, 2020; CDC STEADI fall prevention', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R037', '肥胖代谢综合征OSA风险', '呼吸风险', 'RC03', '6', '呼吸障碍', '深睡期,REM', '高', 87, '肥胖、颈围增大或代谢综合征者OSA概率升高', '上气道脂肪沉积和炎症增加气道塌陷倾向', '高血压,心血管风险,日间嗜睡', '体重增加,饮酒,仰卧,缺乏运动', 1, '指南', 'ADA Standards of Care in Diabetes, 2024; AASM OSA diagnostic guideline 2017', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R038', '睡眠不足加重偏头痛风险', '夜醒风险', 'RC02', '1,2', '入睡困难,夜醒', '夜醒', '中', 63, '睡眠剥夺或过度睡眠均可能诱发偏头痛', '睡眠-疼痛网络和三叉神经血管系统相互影响', '头痛夜醒,白天功能下降,镇痛药过度使用', '熬夜,作息波动,压力,激素波动', 2, '指南', 'European Headache Federation migraine guideline, 2024; International Classification of Headache Disorders ICHD-3', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R039', '照护者夜间中断风险', '环境风险', 'RC07', '2', '夜醒', '全阶段', '中', 60, '家庭照护换药、翻身、监测或同房照护造成夜间中断', '照护流程与老人睡眠节律未匹配', '睡眠片段化,照护者疲劳,依从性下降', '夜间频繁查看,设备报警,照护安排不固定', 3, '专家规则', 'NICE Older people with social care needs and multiple long-term conditions guideline; sleep hygiene principles', '2026-05-22 00:00:00', '2026-05-22 00:00:00'),
+('R040', '长期卧床昼夜颠倒风险', '节律风险', 'RC04', '5', '节律紊乱', '全阶段', '中', 71, '长期卧床或住院老人白天睡眠增多、夜间清醒', '光照、活动、进餐和社交节律线索减弱', '谵妄,肌力下降,夜间跌倒,照护负担', '住院,卧床,白天拉窗帘,缺少活动安排', 2, '指南', 'WHO Guidelines on Integrated Care for Older People; NICE Delirium guideline; AASM insomnia guideline', '2026-05-22 00:00:00', '2026-05-22 00:00:00');
